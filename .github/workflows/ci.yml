@@ -16,9 +16,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bats inotify-tools shellcheck
-          curl -sS https://webi.sh/shfmt | sh
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          sudo apt-get install -y bats inotify-tools shellcheck shfmt squashfs-tools
 
       - name: Lint
         run: make lint

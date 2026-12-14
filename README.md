@@ -26,14 +26,24 @@ No more manual editing of `.desktop` files or searching for icons. Appimage Inte
    Default installation (user mode with systemd):
 
    ```bash
-   wget -qO /tmp/install https://raw.githubusercontent.com/apapamarkou/appimage-integrator/main/install; bash /tmp/install
+   tmp=$(mktemp) && wget -qO "$tmp" https://github.com/apapamarkou/appimage-integrator/releases/latest/download/install && bash "$tmp"; rm -f "$tmp"
+   ```
+
+   Optional checksum check (download `install` and `SHA256SUMS` from the same release, then verify):
+
+   ```bash
+   base=https://github.com/apapamarkou/appimage-integrator/releases/latest/download
+   wget -q "$base/install" "$base/SHA256SUMS"
+   sha256sum -c --ignore-missing SHA256SUMS && bash install
    ```
 
    Custom installation options:
 
    ```bash
-   ./install [-user|-system] [-systemd|-autostart]
+   ./install [-user|-system] [-systemd|-autostart] [--version <tag>]
    ```
+
+- `--version <tag>`: Install that release tag instead of the one stamped in the script (without a stamped tag or `--version`, `main` is used with a warning)
 
 - `-user` (default): Install to `~/.local/share/appimage-integrator`
 - `-system`: Install to `/opt/appimage-integrator` (requires sudo)
@@ -43,7 +53,7 @@ No more manual editing of `.desktop` files or searching for icons. Appimage Inte
 ## Uninstallation
 
    ```bash
-   wget -qO /tmp/uninstall https://raw.githubusercontent.com/apapamarkou/appimage-integrator/main/uninstall; bash /tmp/uninstall
+   tmp=$(mktemp) && wget -qO "$tmp" https://github.com/apapamarkou/appimage-integrator/releases/latest/download/uninstall && bash "$tmp"; rm -f "$tmp"
    ```
 
 ## Usage
@@ -58,9 +68,16 @@ systemctl --user status appimage-integrator.service
 
 The service also monitors your `~/Downloads` folder. When an AppImage is downloaded:
 
-1. A notification appears: "[AppName] appeared in Downloads"
-2. Click the "Integrate [AppName]" button to move it to Applications and integrate automatically
-3. Or manually move the AppImage to `~/Applications` folder
+1. Once its size stops changing, a confirmation dialog asks whether to integrate it
+2. On confirm, the AppImage is moved to the configured Applications (watch) folder and integrated; an existing file of the same name is kept and the new one gets a numeric suffix
+3. The dialog uses `zenity`, or `yad` if `zenity` is missing. If neither is installed, a warning is logged and you are notified to move the AppImage to `~/Applications` manually
+
+### Naming, upgrades and extraction
+
+- **App_Id**: derived from the file name by removing the final `.AppImage` (case-insensitive) and replacing characters outside `A-Za-z0-9._-` with `_`.
+- **Per-file entries**: each AppImage gets its own `.desktop` file and icon (`<App_Id>-<icon name>`), so different files never overwrite each other. Entries carry an `X-AppImage-Integrator-Source` key with the AppImage path, which cleanup uses to find them.
+- **Upgrades**: re-running the installer keeps your existing config file.
+- **Non-executing extraction**: with `squashfs-tools` installed, only the `.desktop` file and icons are read with `unsquashfs` without running the AppImage. If that is not possible (no `unsquashfs`, DwarFS/ISO images), it falls back to `--appimage-extract`, which executes the AppImage, and logs a warning.
 
 ## Have Fun
 

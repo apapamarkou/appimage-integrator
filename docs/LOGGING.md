@@ -10,7 +10,7 @@ AppImage Integrator includes a centralized logging system that integrates with s
 log() {
     local level="$1"
     shift
-    # Uses systemd-cat with fallback to stderr
+    # Writes to stderr; config is loaded once per process
 }
 ```
 
@@ -20,6 +20,13 @@ log() {
 - `warning` - Warning messages
 - `err` - Error messages
 - `debug` - Debug messages
+
+`warn` is accepted as an alias of `warning` and is filtered the same way by `log_level`.
+
+## Output format
+
+- When `JOURNAL_STREAM` is set (the process runs under systemd), each line goes to stderr with a journal priority prefix, and no external process is started: `<3>` err, `<4>` warning, `<6>` info, `<7>` debug. The journal records the priority, so `journalctl -p err` works.
+- Otherwise the line is `[level] message` on stderr.
 
 ## Usage
 
@@ -54,4 +61,4 @@ Updated scripts:
 
 ## Fallback
 
-When systemd-cat unavailable, logs to stderr: `[level] message`
+`systemd-cat` is no longer used. Outside systemd, logs go to stderr as `[level] message`.

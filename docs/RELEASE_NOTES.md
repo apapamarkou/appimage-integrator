@@ -1,5 +1,28 @@
 # Release Notes
 
+## Unreleased (hardening)
+
+### New options
+
+- `./install --version <tag>`: clone that release tag when installing without a local `src` directory. Released `install` scripts have their tag stamped in; an unstamped one warns and uses `main`.
+- `./uninstall --keep-config`: keep the config file. The installer uses it when upgrading, so your settings survive.
+
+### Behavior changes
+
+- **AppImages are no longer renamed or moved.** The menu entry points at the file as it is, including names with spaces.
+- **New naming.** Each AppImage gets `~/.local/share/applications/<App_Id>.desktop` and an icon `~/.local/share/icons/<App_Id>-<icon file name>`. `App_Id` is the file name without the final `.AppImage`, with characters outside `A-Za-z0-9._-` replaced by `_`. Different versions and different apps no longer overwrite each other.
+- **Source marker.** Each entry contains `X-AppImage-Integrator-Source=<AppImage path>`. Removal deletes entries by this exact path, never by name prefix. An icon is deleted only if it is under `~/.local/share/icons` and no other entry uses it.
+- **No execution for metadata.** With `unsquashfs` (`squashfs-tools`) installed, the desktop file and icon are read without running the AppImage. Otherwise the AppImage is run with `--appimage-extract` and a warning is logged.
+- **Exec rewriting.** Only the program token of `Exec=` is replaced. Arguments, field codes, `TryExec` and other groups are kept.
+- **Config** is loaded once per process (see `CONFIGURATION.md`). **Logging** uses `<N>` journal priority prefixes under systemd and `warn` equals `warning` (see `LOGGING.md`).
+- **Downloads** prompts use `zenity` or `yad`, move into the configured `watch_directory`, and add a numeric suffix instead of overwriting.
+
+### Upgrade note
+
+Entries created by earlier releases have no source marker. They are still found: an entry without a marker matches an AppImage when its `Exec` program is that AppImage's path. Re-integrating the AppImage replaces the old entry (found by path, under a different name) with a new-style one. AppImages that earlier releases renamed (spaces removed) keep their renamed file names, and their entries still match by `Exec`. Your config file is preserved when you run `./install` again.
+
+---
+
 ## v1.0.2
 
 ### Installation
