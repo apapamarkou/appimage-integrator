@@ -24,6 +24,10 @@ source "$(dirname "$0")/logging.sh"
 # shellcheck source=src/notify.sh
 source "$(dirname "$0")/notify.sh"
 
+# shellcheck source=src/config.sh
+source "$(dirname "$0")/config.sh"
+load_config
+
 # Check if an argument was provided
 if [ $# -ne 1 ]; then
 	echo "Usage: $0 <AppImage>"
@@ -64,12 +68,51 @@ if ! wait_for_file_copy "$appimage"; then
 	exit 0
 fi
 
+# Escape markup characters for dialog text
+escape_markup() {
+	local s="$1" amp='&amp;' lt='&lt;' gt='&gt;'
+	s="${s//&/"$amp"}"
+	s="${s//</"$lt"}"
+	s="${s//>/"$gt"}"
+	printf '%s' "$s"
+}
+
+# Move file into directory without overwriting; add -1, -2, ... on collision
+move_no_clobber() {
+	local src="$1" dir="$2"
+	local name="${src##*/}" base ext="" candidate n=0
+	base="$name"
+	if [[ "$name" == ?*.* ]]; then
+		base="${name%.*}"
+		ext=".${name##*.}"
+	fi
+	mkdir -p -- "$dir" || return 1
+	candidate="$name"
+	while true; do
+		if [[ ! -e "$dir/$candidate" && ! -L "$dir/$candidate" ]]; then
+			mv -n -- "$src" "$dir/$candidate" || return 1
+			[[ -e "$src" ]] || return 0
+		fi
+		n=$((n + 1))
+		candidate="$base-$n$ext"
+	done
+}
+
 # Notify user, then ask via dialog
 notify "AppImage Integrator" "$appimage_name appeared in Downloads."
+dialog_text="Integrate $(escape_markup "$appimage_name")?"
 if command -v zenity &>/dev/null; then
-	zenity --question --title="AppImage Integrator" --text="Integrate $appimage_name?" --ok-label="Integrate" --cancel-label="Skip" 2>/dev/null &&
-		mv "$appimage" "$HOME/Applications/"
+	zenity --question --title="AppImage Integrator" --text="$dialog_text" --ok-label="Integrate" --cancel-label="Skip" 2>/dev/null || exit 0
 elif command -v yad &>/dev/null; then
-	yad --question --title="AppImage Integrator" --text="Integrate $appimage_name?" --button="Integrate:0" --button="Skip:1" 2>/dev/null &&
-		mv "$appimage" "$HOME/Applications/"
+	yad --question --title="AppImage Integrator" --text="$dialog_text" --button="Integrate:0" --button="Skip:1" 2>/dev/null || exit 0
+else
+	log warn "Neither zenity nor yad is installed; cannot ask to integrate $appimage_name"
+	notify "AppImage Integrator" "Install zenity or yad for prompts. You can move $appimage_name to $watch_directory manually."
+	exit 0
+fi
+
+if ! move_no_clobber "$appimage" "$watch_directory"; then
+	log err "Failed to move $appimage to $watch_directory"
+	notify "AppImage Integrator" "Failed to move $appimage_name to $watch_directory."
+	exit 1
 fi
