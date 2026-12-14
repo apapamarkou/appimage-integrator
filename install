@@ -24,6 +24,8 @@ INSTALL_MODE="user"
 START_MODE="systemd"
 NON_INTERACTIVE=0
 REPO_URL="https://github.com/apapamarkou/appimage-integrator.git"
+INSTALLER_VERSION="__VERSION__"
+VERSION_OVERRIDE=""
 
 check_dependencies() {
 	local missing_deps=()
@@ -93,7 +95,13 @@ detect_source_dir() {
 	else
 		TEMP_DIR=$(mktemp -d)
 		echo "Downloading appimage-integrator..."
-		git clone "$REPO_URL" --depth 1 "$TEMP_DIR" || {
+		local version="$INSTALLER_VERSION"
+		[ -n "$VERSION_OVERRIDE" ] && version="$VERSION_OVERRIDE"
+		if [ "$version" = "__VERSION__" ]; then
+			echo "Warning: no release tag stamped and no --version given; using the main branch." >&2
+			version="main"
+		fi
+		git clone --branch "$version" --depth 1 "$REPO_URL" "$TEMP_DIR" || {
 			echo "Failed to download"
 			return 1
 		}
@@ -108,7 +116,7 @@ run_uninstall() {
 	if [ -d "${BIN_DIR:-$HOME/.local/share/appimage-integrator}" ] || [ -d "$HOME/.local/bin/appimage-integrator" ] || [ -d "/opt/appimage-integrator" ]; then
 		echo "Existing installation detected. Uninstalling..."
 		if [ -f "$UNINSTALL_SCRIPT" ]; then
-			"$UNINSTALL_SCRIPT"
+			"$UNINSTALL_SCRIPT" --keep-config
 		else
 			echo "Warning: Uninstall script not found. Proceeding with installation."
 		fi
@@ -134,6 +142,14 @@ parse_arguments() {
 			START_MODE="systemd"
 			shift
 			;;
+		--version)
+			if [ $# -lt 2 ] || [ -z "$2" ]; then
+				echo "--version requires a tag"
+				return 1
+			fi
+			VERSION_OVERRIDE="$2"
+			shift 2
+			;;
 		--yes | --non-interactive)
 			NON_INTERACTIVE=1
 			shift
@@ -144,6 +160,16 @@ parse_arguments() {
 			;;
 		esac
 	done
+	return 0
+}
+
+recommend_optional_dependencies() {
+	if ! command -v unsquashfs &>/dev/null; then
+		echo "Recommended: install squashfs-tools for faster icon and desktop file extraction."
+	fi
+	if ! command -v zenity &>/dev/null && ! command -v yad &>/dev/null; then
+		echo "Recommended: install zenity or yad for confirmation dialogs."
+	fi
 	return 0
 }
 
@@ -177,7 +203,7 @@ create_directories() {
 }
 
 copy_scripts() {
-	local files=("appimage-integrator-observer" "appimage-integrator-cleanup" "appimage-integrator-extract" "appimage-integrator-downloaded" "config.sh" "logging.sh" "notify.sh" "messages.sh")
+	local files=("appimage-integrator-observer" "appimage-integrator-cleanup" "appimage-integrator-extract" "appimage-integrator-downloaded" "config.sh" "integration.sh" "logging.sh" "notify.sh" "messages.sh")
 
 	# Copy main scripts
 	for script in "${files[@]}"; do
@@ -207,6 +233,7 @@ copy_scripts() {
 }
 
 copy_config() {
+	[ -e "$CONFIG_DIR/appimage-integrator.conf" ] && return 0
 	if [ "$INSTALL_MODE" = "system" ]; then
 		sudo cp "$SRC_DIR/appimage-integrator.conf" "$CONFIG_DIR/"
 	else
@@ -238,7 +265,7 @@ setup_systemd() {
 	cat <<EOF >"$systemd_dir/appimage-integrator.service"
 [Unit]
 Description=AppImage Integrator
-After=default.target
+After=graphical-session.target default.target
 
 [Service]
 Type=simple
@@ -275,6 +302,7 @@ main() {
 	parse_arguments "$@" || exit 1
 	check_dependencies || exit 1
 	detect_source_dir || exit 1
+	recommend_optional_dependencies
 	check_systemd_support
 	set_install_paths
 	run_uninstall

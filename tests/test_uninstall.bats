@@ -14,6 +14,7 @@ setup() {
     # Create mock commands
     cat > "$MOCK_BIN/git" <<'EOF'
 #!/bin/bash
+echo "$*" >> "$HOME/git.log"
 exit 0
 EOF
     
@@ -242,4 +243,29 @@ EOF
     [ ! -d "$HOME/.local/share/appimage-integrator" ]
     [ ! -d "$HOME/.config/appimage-integrator" ]
     [ ! -f "$HOME/.config/autostart/Appimage-Integrator.desktop" ]
+}
+
+@test "uninstall --keep-config keeps config and removes bin dir" {
+    mkdir -p "$HOME/.local/share/appimage-integrator" "$HOME/.config/appimage-integrator"
+    echo "custom=1" > "$HOME/.config/appimage-integrator/appimage-integrator.conf"
+
+    run bash "$BATS_TEST_DIRNAME/../uninstall" --keep-config
+
+    [ "$status" -eq 0 ]
+    [ ! -d "$HOME/.local/share/appimage-integrator" ]
+    [ "$(cat "$HOME/.config/appimage-integrator/appimage-integrator.conf")" = "custom=1" ]
+}
+
+@test "uninstall rejects unknown options" {
+    run bash "$BATS_TEST_DIRNAME/../uninstall" --bogus
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"Unknown option"* ]]
+}
+
+@test "uninstall does not clone or call git" {
+    mkdir -p "$HOME/.local/share/appimage-integrator"
+    run bash "$BATS_TEST_DIRNAME/../uninstall"
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/git.log" ]
+    ! grep -q "git" "$BATS_TEST_DIRNAME/../uninstall"
 }

@@ -21,7 +21,7 @@ teardown() {
     appimage-integrator-extract "$appimage"
     
     [ -f "$HOME/.local/share/applications/TestApp.desktop" ]
-    [ -f "$HOME/.local/share/icons/testapp.png" ]
+    [ -f "$HOME/.local/share/icons/TestApp-testapp.png" ]
 }
 
 @test "removing AppImage removes .desktop file" {
@@ -131,14 +131,13 @@ teardown() {
 
 @test "integration handles AppImage with spaces in name" {
     local appimage="$HOME/Applications/My Test App.AppImage"
-    local renamed="$HOME/Applications/My_Test_App.AppImage"
     "$BATS_TEST_DIRNAME/helpers/create_fake_appimage.sh" "$appimage" "My Test App"
 
     appimage-integrator-extract "$appimage"
 
     [ -f "$HOME/.local/share/applications/My_Test_App.desktop" ]
 
-    run appimage-integrator-cleanup "$renamed"
+    run appimage-integrator-cleanup "$appimage"
 
     [ "$status" -eq 0 ]
     [ ! -f "$HOME/.local/share/applications/My_Test_App.desktop" ]

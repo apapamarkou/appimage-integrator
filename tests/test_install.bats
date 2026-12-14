@@ -58,6 +58,33 @@ shift
 exec "$@"
 EOF
     
+    cat > "$MOCK_BIN/sleep" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+
+    cat > "$MOCK_BIN/pgrep" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+
+    # git stub: log arguments, create a full fake checkout on clone
+    cat > "$MOCK_BIN/git" <<'EOF'
+#!/bin/bash
+echo "$*" >> "$HOME/git.log"
+if [ "$1" = "clone" ]; then
+    dest="${!#}"
+    mkdir -p "$dest/src"
+    for f in appimage-integrator-observer appimage-integrator-cleanup appimage-integrator-extract appimage-integrator-downloaded config.sh integration.sh logging.sh notify.sh messages.sh messages.en_US; do
+        touch "$dest/src/$f"
+    done
+    echo "default-config" > "$dest/src/appimage-integrator.conf"
+    printf '#!/bin/bash\nexit 0\n' > "$dest/uninstall"
+    chmod +x "$dest/uninstall"
+fi
+exit 0
+EOF
+
     chmod +x "$MOCK_BIN"/*
     
     # Source the install script
@@ -265,4 +292,96 @@ EOF
     [ "$status" -eq 0 ]
     [ -d "$HOME/.local/share/appimage-integrator" ]
     [ -f "$HOME/.config/autostart/Appimage-Integrator.desktop" ]
+}
+
+# Copy of the installer in a directory without src/, forcing the clone path
+make_remote_installer() {
+    mkdir -p "$HOME/remote"
+    cp "$BATS_TEST_DIRNAME/../install" "$HOME/remote/install"
+    if [ -n "${1:-}" ]; then
+        sed -i "s/^INSTALLER_VERSION=.*/INSTALLER_VERSION=\"$1\"/" "$HOME/remote/install"
+    fi
+    return 0
+}
+
+@test "stamped tag is the cloned ref" {
+    make_remote_installer v1.2.3
+    run bash "$HOME/remote/install" --yes -user -systemd
+    [ "$status" -eq 0 ]
+    grep -q -- "--branch v1.2.3 " "$HOME/git.log"
+    [[ "$output" != *"Warning: no release tag"* ]]
+}
+
+@test "--version overrides the stamped tag" {
+    make_remote_installer v1.2.3
+    run bash "$HOME/remote/install" --yes --version v9.9.9 -user -systemd
+    [ "$status" -eq 0 ]
+    grep -q -- "--branch v9.9.9 " "$HOME/git.log"
+}
+
+@test "missing tag warns and falls back to main" {
+    make_remote_installer
+    run bash "$HOME/remote/install" --yes -user -systemd
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Warning: no release tag stamped"* ]]
+    grep -q -- "--branch main " "$HOME/git.log"
+}
+
+@test "parse_arguments --version stores the tag" {
+    parse_arguments --version v1.0.0
+    [ "$VERSION_OVERRIDE" = "v1.0.0" ]
+}
+
+@test "parse_arguments --version without a tag fails" {
+    run parse_arguments --version
+    [ "$status" -eq 1 ]
+}
+
+@test "upgrade preserves an existing config file" {
+    mkdir -p "$HOME/repo"
+    cp -r "$BATS_TEST_DIRNAME/../install" "$BATS_TEST_DIRNAME/../uninstall" "$BATS_TEST_DIRNAME/../src" "$HOME/repo/"
+    mkdir -p "$BIN_DIR" "$CONFIG_DIR"
+    echo "custom=1" > "$CONFIG_DIR/appimage-integrator.conf"
+
+    run bash "$HOME/repo/install" --yes -user -systemd
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Existing installation detected"* ]]
+    [ "$(cat "$CONFIG_DIR/appimage-integrator.conf")" = "custom=1" ]
+    [ -f "$BIN_DIR/config.sh" ]
+    [ -f "$BIN_DIR/integration.sh" ]
+}
+
+@test "fresh install copies the default config" {
+    mkdir -p "$HOME/repo"
+    cp -r "$BATS_TEST_DIRNAME/../install" "$BATS_TEST_DIRNAME/../uninstall" "$BATS_TEST_DIRNAME/../src" "$HOME/repo/"
+    run bash "$HOME/repo/install" --yes -user -systemd
+    [ "$status" -eq 0 ]
+    cmp "$CONFIG_DIR/appimage-integrator.conf" "$BATS_TEST_DIRNAME/../src/appimage-integrator.conf"
+}
+
+@test "recommend_optional_dependencies mentions missing tools" {
+    PATH="$MOCK_BIN" run recommend_optional_dependencies
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"squashfs-tools"* ]]
+    [[ "$output" == *"zenity or yad"* ]]
+}
+
+@test "recommend_optional_dependencies is silent when tools exist" {
+    for t in unsquashfs zenity; do
+        printf '#!/bin/bash\nexit 0\n' > "$MOCK_BIN/$t"
+        chmod +x "$MOCK_BIN/$t"
+    done
+    PATH="$MOCK_BIN" run recommend_optional_dependencies
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "systemd unit orders after graphical-session.target and default.target" {
+    INSTALL_MODE="user"
+    set_install_paths
+    create_directories
+    run setup_systemd
+    [ "$status" -eq 0 ]
+    grep -qx "After=graphical-session.target default.target" "$HOME/.config/systemd/user/appimage-integrator.service"
 }
