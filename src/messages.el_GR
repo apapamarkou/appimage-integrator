@@ -23,3 +23,4 @@ WATCHING=Παρακολούθηση για
 EVENT=Συμβάν
 NEW_APPIMAGE_DETECTED=Εντοπίστηκε νέο ή μετακινημένο AppImage
 APPIMAGE_DELETED=Το AppImage διαγράφηκε ή μετακινήθηκε
+EXECUTING_APPIMAGE=Εκτέλεση του AppImage για εξαγωγή μεταδεδομένων (εφεδρική λύση)

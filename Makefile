@@ -5,6 +5,8 @@ SCRIPTS := install uninstall \
 	src/appimage-integrator-extract \
 	src/appimage-integrator-cleanup \
 	src/appimage-integrator-downloaded \
+	src/config.sh \
+	src/integration.sh \
 	src/logging.sh \
 	src/notify.sh \
 	src/messages.sh \

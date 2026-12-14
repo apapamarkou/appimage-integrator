@@ -18,40 +18,29 @@
 #
 
 # Logging helper function for appimage-integrator
-# Uses systemd-cat for proper systemd journal integration
-
+# Writes to stderr; uses <N> priority prefixes when run under systemd (JOURNAL_STREAM set)
+# shellcheck source=src/config.sh
+source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
 log() {
 	local level="$1"
 	shift
-
-	# Load config to check log_level setting
-	local config_user="$HOME/.config/appimage-integrator/appimage-integrator.conf"
-	local config_system="/etc/appimage-integrator/appimage-integrator.conf"
-	local log_level=3
-
-	if [[ -f "$config_user" ]]; then
-		# shellcheck source=src/appimage-integrator.conf
-		source "$config_user"
-	elif [[ -f "$config_system" ]]; then
-		# shellcheck source=src/appimage-integrator.conf
-		source "$config_system"
-	fi
+	[[ "$level" == "warn" ]] && level="warning"
+	load_config
 	case "$log_level" in
-	0) return 0 ;;                                                     # No logs
-	1) [[ "$level" != "err" ]] && return 0 ;;                          # Only errors
-	2) [[ "$level" != "err" && "$level" != "warning" ]] && return 0 ;; # Errors and warnings
-	3) ;;                                                              # All logs (info, warning, err, debug)
+	0) return 0 ;;
+	1) [[ "$level" != "err" ]] && return 0 ;;
+	2) [[ "$level" != "err" && "$level" != "warning" ]] && return 0 ;;
 	esac
-
-	if command -v systemd-cat &>/dev/null; then
-		# Try with --user flag, fall back without it if not supported
-		if systemd-cat --user -t appimage-integrator -p "$level" echo "$*" 2>/dev/null; then
-			return 0
-		else
-			systemd-cat -t appimage-integrator -p "$level" echo "$*" 2>/dev/null || echo "[$level] $*" >&2
-		fi
+	if [[ -n "${JOURNAL_STREAM:-}" ]]; then
+		local prio
+		case "$level" in
+		err) prio=3 ;;
+		warning) prio=4 ;;
+		debug) prio=7 ;;
+		*) prio=6 ;;
+		esac
+		echo "<$prio>$*" >&2
 	else
-		# Fallback to stderr if systemd-cat not available
 		echo "[$level] $*" >&2
 	fi
 }

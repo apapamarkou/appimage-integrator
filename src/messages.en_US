@@ -23,3 +23,4 @@ WATCHING=Watch for
 EVENT=Event
 NEW_APPIMAGE_DETECTED=New or moved AppImage detected
 APPIMAGE_DELETED=AppImage deleted or moved out
+EXECUTING_APPIMAGE=Executing the AppImage to extract its metadata (fallback)

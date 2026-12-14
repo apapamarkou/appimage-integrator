@@ -12,6 +12,8 @@ common_setup() {
 
 	cp "$BATS_TEST_DIRNAME/../src/messages.sh" "$HOME/.local/share/appimage-integrator/"
 	cp "$BATS_TEST_DIRNAME/../src/messages.en_US" "$HOME/.local/share/appimage-integrator/"
+	cp "$BATS_TEST_DIRNAME/../src/config.sh" "$HOME/.local/share/appimage-integrator/"
+	cp "$BATS_TEST_DIRNAME/../src/integration.sh" "$HOME/.local/share/appimage-integrator/"
 	cp "$BATS_TEST_DIRNAME/../src/logging.sh" "$HOME/.local/share/appimage-integrator/"
 	cp "$BATS_TEST_DIRNAME/../src/notify.sh" "$HOME/.local/share/appimage-integrator/"
 
