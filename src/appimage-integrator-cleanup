@@ -16,31 +16,65 @@
 # Author Andrianos Papamarkou
 # Email: apapamarkou@yahoo.com
 #
-# This script removes the application icon and the .desktop entry for the given AppImage.
+# This script removes the .desktop entry and unshared icon of the given AppImage.
 
 set -euo pipefail
 
+script_dir="$(dirname "$0")"
 # shellcheck source=src/logging.sh
-source "$(dirname "$0")/logging.sh"
+source "$script_dir/logging.sh"
 # shellcheck source=src/notify.sh
-source "$(dirname "$0")/notify.sh"
+source "$script_dir/notify.sh"
 # shellcheck source=src/messages.sh
-source "$(dirname "$0")/messages.sh"
+source "$script_dir/messages.sh"
+# shellcheck source=src/integration.sh
+source "$script_dir/integration.sh"
 
-# Check if an argument was provided
 if [ $# -ne 1 ]; then
 	echo "Usage: $0 <AppImage>"
 	exit 1
 fi
 
 appimage="$1"
+appimage_name="${appimage##*/}"
+apps_dir="$HOME/.local/share/applications"
+icons_dir="$HOME/.local/share/icons"
 
-appimage_full_name="${appimage##*/}"
-appimage_name="${appimage_full_name%%.*}"
+# read_icon <desktop_file>: prints Icon= of the [Desktop Entry] group
+read_icon() {
+	awk '
+/^\[.*\][ \t]*$/ { g = $0; next }
+g == "[Desktop Entry]" && /^Icon=/ { print substr($0, 6); exit }
+' "$1"
+}
 
-# remove application icon
-rm -f "$HOME/.local/share/icons/""$appimage_name"*
-# remove .desktop entry
-rm -f "$HOME/.local/share/applications/$appimage_name.desktop"
+# icon_in_use <icon>: succeeds if a remaining entry references the icon
+icon_in_use() {
+	local f
+	for f in "$apps_dir"/*.desktop; do
+		[[ -f $f ]] || continue
+		[[ "$(read_icon "$f")" == "$1" ]] && return 0
+	done
+	return 1
+}
 
-notify "$(get_translated "APPIMAGE_INTEGRATOR")" "$(get_translated "APPLICATION_REMOVED") $appimage_name."
+removed=0
+while IFS= read -r entry; do
+	[[ -n $entry ]] || continue
+	icon="$(read_icon "$entry")"
+	rm -f -- "$entry"
+	removed=1
+	case "$icon" in
+	"$icons_dir"/*)
+		[[ $icon != *"/../"* ]] || continue
+		if ! icon_in_use "$icon"; then
+			rm -f -- "$icon"
+		fi
+		;;
+	esac
+done < <(find_entries_for "$appimage")
+
+if [ "$removed" -eq 1 ]; then
+	notify "$(get_translated "APPIMAGE_INTEGRATOR")" "$(get_translated "APPLICATION_REMOVED") $appimage_name."
+fi
+exit 0
