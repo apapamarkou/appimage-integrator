@@ -33,7 +33,7 @@
 # an AppImage is detected or when the
 # script exits.
 
-set -euo pipefail
+set -uo pipefail
 
 # Source logging functions
 # shellcheck source=src/logging.sh
@@ -44,7 +44,7 @@ source "$(dirname "$0")/notify.sh"
 source "$(dirname "$0")/messages.sh"
 
 # exit on logout
-trap 'log info "Cleaning up..."; exit' EXIT
+trap 'log info "Cleaning up..."' EXIT
 
 # Ensure single instance via lockfile
 LOCKFILE="${XDG_RUNTIME_DIR:-/tmp}/appimage-integrator.lock"
@@ -95,47 +95,51 @@ if [[ ! -x "$cleanup_script" ]]; then
 	exit 1
 fi
 
+lock_dir="${XDG_RUNTIME_DIR:-/tmp}/appimage-integrator"
+mkdir -p "$lock_dir"
+
+# run_handler <mode: wait|nowait> <script> <path>
+# Runs the handler in the background under a per-path lock.
+run_handler() {
+	local mode="$1" script="$2" path="$3" key
+	key=$(printf '%s' "$path" | sha1sum | cut -d' ' -f1)
+	(
+		exec 8>"$lock_dir/$key.lock"
+		if [[ "$mode" == "nowait" ]]; then
+			if ! flock -n 8; then
+				log debug "Already handling: $path"
+				exit 0
+			fi
+		else
+			flock 8
+		fi
+		"$script" "$path" || log err "Handler $(basename "$script") failed for $path"
+	) &
+}
+
 # Start watching the directories
 log info "$(get_translated "WATCHING") $watch_directory and $downloads_directory"
-inotifywait -m -e create,moved_to,delete,moved_from "$watch_directory" "$downloads_directory" | while read -r directory event file; do
-	log debug "$(get_translated "EVENT") = $event $file in $directory"
+while IFS= read -r line; do
+	events=${line%%|*}
+	path=${line#*|}
+	file=${path##*/}
+	dir=${path%/*}
+	log debug "$(get_translated "EVENT") = $events $path"
 
-	# Check if event is in Downloads
-	if [[ "$directory" == "$downloads_directory/" ]]; then
-		if [[ "$event" == *"CREATE"* || "$event" == *"MOVED_TO"* ]]; then
-			if [[ "${file,,}" == *.appimage ]]; then
-				download_lock="${XDG_RUNTIME_DIR:-/tmp}/appimage-dl-${file}.lock"
-				if [ -f "$download_lock" ]; then
-					log debug "Already handling download: $file"
-				else
-					touch "$download_lock"
-					log info "AppImage detected in Downloads: $file"
-					full_path="$directory$file"
-					{
-						"$appimage_integrator_root/appimage-integrator-downloaded" "$full_path"
-						rm -f "$download_lock"
-					} &
-				fi
-			fi
+	[[ "${file,,}" == *.appimage ]] || continue
+
+	if [[ "$dir" == "${downloads_directory%/}" ]]; then
+		if [[ "$events" == *CREATE* || "$events" == *MOVED_TO* ]]; then
+			log info "AppImage detected in Downloads: $file"
+			run_handler nowait "$appimage_integrator_root/appimage-integrator-downloaded" "$path"
 		fi
-	# Check if event is in Applications
-	elif [[ "$directory" == "$watch_directory/" ]]; then
-		# Check if the event is related to adding AppImages
-		if [[ "$event" == *"CREATE"* || "$event" == *"MOVED_TO"* ]]; then
-			if [[ "${file,,}" == *.appimage ]]; then
-				log info "$(get_translated "NEW_APPIMAGE_DETECTED"): $file"
-				full_path="$directory$file"
-				# Call your processing script with the AppImage as an argument
-				"$processing_script" "$full_path"
-			fi
-		# if the event is related to deleting or moving out AppImages
-		elif [[ "$event" == *"DELETE"* || "$event" == *"MOVED_FROM"* ]]; then
-			if [[ "${file,,}" == *.appimage ]]; then
-				log info "$(get_translated "APPIMAGE_DELETED"): $file"
-				full_path="$directory$file"
-				# Call your cleanup script with the AppImage as an argument
-				"$cleanup_script" "$full_path"
-			fi
+	elif [[ "$dir" == "${watch_directory%/}" ]]; then
+		if [[ "$events" == *CREATE* || "$events" == *MOVED_TO* ]]; then
+			log info "$(get_translated "NEW_APPIMAGE_DETECTED"): $file"
+			run_handler wait "$processing_script" "$path"
+		elif [[ "$events" == *DELETE* || "$events" == *MOVED_FROM* ]]; then
+			log info "$(get_translated "APPIMAGE_DELETED"): $file"
+			run_handler wait "$cleanup_script" "$path"
 		fi
 	fi
-done
+done < <(inotifywait -m -q -e create,moved_to,delete,moved_from --format '%e|%w%f' "$watch_directory" "$downloads_directory")

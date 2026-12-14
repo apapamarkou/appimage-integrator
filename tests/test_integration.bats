@@ -95,6 +95,40 @@ teardown() {
     [ -f "$HOME/.local/share/applications/App2.desktop" ]
 }
 
+@test "observer drop, upgrade and remove cycle with real inotifywait" {
+    command -v inotifywait >/dev/null || skip "inotifywait not installed"
+    export XDG_RUNTIME_DIR="$HOME/run"
+    mkdir -p "$XDG_RUNTIME_DIR" "$HOME/Downloads"
+    cp "$BATS_TEST_DIRNAME/../src/appimage-integrator-observer" "$HOME/.local/share/appimage-integrator/"
+    chmod +x "$HOME/.local/share/appimage-integrator/appimage-integrator-observer"
+    "$HOME/.local/share/appimage-integrator/appimage-integrator-observer" >"$HOME/observer.log" 2>&1 &
+    local pid=$!
+    sleep 1
+
+    local desktop="$HOME/.local/share/applications/CycleApp.desktop"
+    local staged="$HOME/tmp/CycleApp.AppImage" target="$HOME/Applications/CycleApp.AppImage" i
+
+    "$BATS_TEST_DIRNAME/helpers/create_fake_appimage.sh" "$staged" "CycleApp"
+    mv "$staged" "$target"
+    for i in $(seq 1 100); do [ -f "$desktop" ] && break; sleep 0.1; done
+    [ -f "$desktop" ]
+
+    rm -f "$desktop"
+    "$BATS_TEST_DIRNAME/helpers/create_fake_appimage.sh" "$staged" "CycleApp"
+    mv "$staged" "$target"
+    for i in $(seq 1 100); do [ -f "$desktop" ] && break; sleep 0.1; done
+    [ -f "$desktop" ]
+
+    rm -f "$target"
+    for i in $(seq 1 100); do [ ! -f "$desktop" ] && break; sleep 0.1; done
+    local gone=0
+    [ ! -f "$desktop" ] || gone=1
+
+    pkill -P "$pid" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+    [ "$gone" -eq 0 ]
+}
+
 @test "integration handles AppImage with spaces in name" {
     local appimage="$HOME/Applications/My Test App.AppImage"
     local renamed="$HOME/Applications/My_Test_App.AppImage"
