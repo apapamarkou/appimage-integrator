@@ -1,6 +1,21 @@
 # Release Notes
 
-## Unreleased (hardening)
+## v1.0.3
+### Installation
+```bash
+wget https://github.com/apapamarkou/appimage-integrator/archive/refs/tags/v1.0.3.tar.gz
+tar -xzf v1.0.3.tar.gz
+cd appimage-integrator-1.0.3
+./install
+```
+Custom options:
+```bash
+./install [-user|-system] [-systemd|-autostart] [--version <tag>]
+```
+### Uninstallation
+```bash
+./uninstall [--keep-config]
+```
 
 ### New options
 

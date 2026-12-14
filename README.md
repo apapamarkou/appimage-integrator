@@ -56,6 +56,7 @@ No more manual editing of `.desktop` files or searching for icons. Appimage Inte
    tmp=$(mktemp) && wget -qO "$tmp" https://github.com/apapamarkou/appimage-integrator/releases/latest/download/uninstall && bash "$tmp"; rm -f "$tmp"
    ```
 
+   Use `./uninstall --keep-config` to keep your config file.
 ## Usage
 
 Once installed, Appimage Integrator runs as a systemd user service. Check status with:
